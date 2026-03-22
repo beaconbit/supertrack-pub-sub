@@ -11,33 +11,7 @@ CREATE TABLE general (
     data_field_index INTEGER
 );
 
-CREATE TABLE livestatuscbw1 (
-    unique_row_id SERIAL PRIMARY KEY,
-    id uuid,
-    entered BIGINT NOT NULL,
-    delta_seconds INTEGER,
-    cbw INTEGER,
-    pocket INTEGER,
-    product INTEGER
-);
-CREATE TABLE livestatuscbw2 (
-    unique_row_id SERIAL PRIMARY KEY,
-    id uuid,
-    entered BIGINT NOT NULL,
-    delta_seconds INTEGER,
-    cbw INTEGER,
-    pocket INTEGER,
-    product INTEGER
-);
-CREATE TABLE livestatuscbw3 (
-    unique_row_id SERIAL PRIMARY KEY,
-    id uuid,
-    entered BIGINT NOT NULL,
-    delta_seconds INTEGER,
-    cbw INTEGER,
-    pocket INTEGER,
-    product INTEGER
-);
+
 
 CREATE TABLE cbw1pocket1 (
     id uuid PRIMARY KEY,

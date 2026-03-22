@@ -1,0 +1,132 @@
+version: '3.8'
+
+services:
+  nats:
+    image: nats:2.10
+    ports:
+      - "4223:4222"
+      - "8223:8222"
+    command: ["-m", "8222"]
+
+  postgres:
+    image: postgres:15
+    command: ["postgres", "-c", "max_connections=200"]
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: eventlog
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d eventlog"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-postgres:/docker-entrypoint-initdb.d
+
+  sqlserver-test:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      SA_PASSWORD: "YourStrong!Passw0rd"
+      MSSQL_PID: "Developer"
+    ports:
+      - "1434:1433"
+    volumes:
+      - ./test/scripts/sqlserver-init.sql:/docker-entrypoint-initdb.d/init.sql
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 1 bash -c 'cat < /dev/null > /dev/tcp/localhost/1433' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  sqlserver-init:
+    image: mcr.microsoft.com/mssql-tools
+    restart: "no"
+    command: >
+      bash -c "
+      sleep 10 &&
+      /opt/mssql-tools/bin/sqlcmd -S sqlserver-test -U SA -P 'YourStrong!Passw0rd' -C -i /init/init.sql
+      "
+    volumes:
+      - ./test/scripts/sqlserver-init.sql:/init/init.sql
+    depends_on:
+      sqlserver-test:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana
+    user: "0:0"
+    ports:
+      - "3015:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning
+      - ./grafana/data:/var/lib/grafana
+      - ./grafana/config/grafana.ini:/etc/grafana/grafana.ini
+      - ./grafana/config:/etc/grafana
+
+  pub:
+    build:
+      context: .
+      dockerfile: Dockerfile.pub
+    image: publisher:go
+    network_mode: host
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    environment:
+      SUPERTRACK_DB_DSN: "sqlserver://SUP:1234@localhost:1434?database=SUPDB"
+      POLL_INTERVAL: "5s"
+      NATS_URL: "nats://localhost:4223"
+      INITIAL_MOST_RECENT: "${INITIAL_MOST_RECENT:-2024-12-31T23:59:59Z}"
+    command: ["/publisher"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      sqlserver-test:
+        condition: service_healthy
+
+  sub:
+    image: subscriber:go
+    build:
+      dockerfile: Dockerfile.sub
+    command: ["/subscriber"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_started
+
+  adminer:
+    image: adminer
+    ports:
+      - "8081:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  data-generator:
+    build:
+      context: ./test/data-generator
+      dockerfile: Dockerfile
+    restart: "no"
+    environment:
+      SUPERTRACK_DB_DSN: "sqlserver://SUP:1234@sqlserver-test:1433?database=SUPDB"
+      INSERT_TO_DB: "1"
+      START_TIME: "${START_TIME:-2025-01-01T00:00:00Z}"
+      END_TIME: "${END_TIME:-2025-01-08T00:00:00Z}"
+      MIN_INTERVAL: "${MIN_INTERVAL:-2m}"
+      MAX_INTERVAL: "${MAX_INTERVAL:-4h}"
+      SEED: "${SEED:-42}"
+    depends_on:
+      sqlserver-init:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  sqlserver_data:

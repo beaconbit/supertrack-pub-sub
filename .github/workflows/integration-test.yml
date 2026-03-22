@@ -1,0 +1,26 @@
+name: Integration Test
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  integration-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Compose
+        uses: docker/compose-action@v3
+
+      - name: Run integration test
+        run: |
+          make integration-test
+
+      - name: Cleanup test containers
+        if: always()
+        run: |
+          docker compose -f docker-compose.test.yml down -v --remove-orphans 2>/dev/null || true
