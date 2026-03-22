@@ -57,16 +57,7 @@ services:
       sqlserver-test:
         condition: service_healthy
 
-  grafana:
-    image: grafana/grafana
-    user: "0:0"
-    ports:
-      - "3015:3000"
-    volumes:
-      - ./grafana/provisioning:/etc/grafana/provisioning
-      - ./grafana/data:/var/lib/grafana
-      - ./grafana/config/grafana.ini:/etc/grafana/grafana.ini
-      - ./grafana/config:/etc/grafana
+
 
   pub:
     build:
@@ -99,6 +90,19 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      nats:
+        condition: service_started
+
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    image: dashboard:go
+    ports:
+      - "8083:8080"
+    environment:
+      NATS_URL: "nats://nats:4222"
+    depends_on:
       nats:
         condition: service_started
 

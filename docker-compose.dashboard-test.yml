@@ -1,0 +1,65 @@
+services:
+  nats:
+    image: nats:2.10
+    ports:
+      - "4224:4222"
+      - "8224:8222"
+    command: ["-m", "8222"]
+
+  postgres:
+    image: postgres:15
+    command: ["postgres", "-c", "max_connections=200"]
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: eventlog
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d eventlog"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    volumes:
+      - postgres_data_dashboard_test:/var/lib/postgresql/data
+      - ./init-postgres:/docker-entrypoint-initdb.d
+
+  # Python service that subscribes to events on nats-jetstream and writes them to postgres
+  sub:
+    image: subscriber:go
+    build:
+      dockerfile: Dockerfile.sub
+    command: ["/subscriber"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_started
+
+  # Live dashboard for monitoring CBW wait times
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    image: dashboard:go
+    ports:
+      - "8084:8080"
+    environment:
+      NATS_URL: "nats://nats:4222"
+    depends_on:
+      nats:
+        condition: service_started
+
+  # Test event generator that publishes live status events every 2 minutes
+  dashboard-test-generator:
+    build:
+      context: ./dashboard-test-generator
+      dockerfile: Dockerfile
+    image: dashboard-test-generator:go
+    depends_on:
+      nats:
+        condition: service_started
+    # No ports needed - only publishes to NATS
+
+volumes:
+  postgres_data_dashboard_test:

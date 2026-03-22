@@ -6,7 +6,7 @@ This directory contains tools for integration testing the pub‑sub IIoT pipelin
 
 The test suite:
 - Spins up a real SQL‑Server container pre‑populated with synthetic `Supertrack.tblReports` rows.
-- Starts the full stack (NATS, PostgreSQL, Grafana, subscriber, publisher) with configurable parameters.
+- Starts the full stack (NATS, PostgreSQL, subscriber, publisher) with configurable parameters.
 - Verifies that events flow from SQL‑Server → publisher → NATS → subscriber → PostgreSQL.
 
 ## Components
@@ -34,7 +34,7 @@ Extends the production `docker‑compose.yml` with:
 - `sqlserver‑init`: One‑off service that ensures the database and login are created (runs after SQL‑Server is healthy).
 - `data‑generator`: Populates `tblReports` with generated data.
 - `pub`: Publisher with environment‑variable configuration (DSN, poll interval, NATS URL, initial most‑recent timestamp).
-- `sub`, `nats`, `postgres`, `grafana`, `adminer`: same as production.
+- `sub`, `nats`, `postgres`, `adminer`: same as production.
 
 Port mappings are shifted to avoid conflicts with a running production stack:
 

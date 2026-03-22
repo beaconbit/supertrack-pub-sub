@@ -88,7 +88,7 @@ docker compose -f docker-compose.test.yml build --quiet
 
 # Start infrastructure (SQL Server, NATS, PostgreSQL, subscriber) but not publisher
 echo "Starting infrastructure..."
-docker compose -f docker-compose.test.yml up -d nats postgres sqlserver-test grafana adminer sub
+docker compose -f docker-compose.test.yml up -d nats postgres sqlserver-test adminer sub
 
 # Wait for SQL Server to be healthy
 echo "Waiting for SQL Server to be healthy..."

@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CBW Live Dashboard</title>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #f1f5f9;
+            min-height: 100vh;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 3rem;
+        }
+        
+        .header h1 {
+            font-size: 3rem;
+            font-weight: 700;
+            background: linear-gradient(90deg, #60a5fa, #3b82f6);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            margin-bottom: 0.5rem;
+        }
+        
+        .header p {
+            font-size: 1.2rem;
+            color: #94a3b8;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        
+        .dashboard {
+            display: flex;
+            gap: 3rem;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 1400px;
+        }
+        
+        .cbw-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 320px;
+            padding: 2rem;
+            border-radius: 24px;
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+            transition: all 0.3s ease;
+        }
+        
+        .cbw-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.4);
+        }
+        
+
+        
+        .cbw-label {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #cbd5e1;
+            margin-bottom: 1.5rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .product-circle {
+            width: 180px;
+            height: 180px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 1.5rem 0;
+            transition: all 0.3s ease;
+            border: 8px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .cbw-card[data-color="green"] .product-circle {
+            background: linear-gradient(135deg, #10b981, #059669);
+            box-shadow: 0 10px 30px rgba(16, 185, 129, 0.4);
+        }
+        
+        .cbw-card[data-color="yellow"] .product-circle {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            box-shadow: 0 10px 30px rgba(245, 158, 11, 0.4);
+        }
+        
+        .cbw-card[data-color="red"] .product-circle {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+            box-shadow: 0 10px 30px rgba(239, 68, 68, 0.4);
+        }
+        
+        .product-value {
+            font-size: 4.5rem;
+            font-weight: 700;
+            color: white;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+        }
+        
+        .wait-time {
+            font-size: 1.8rem;
+            font-weight: 600;
+            margin-top: 1.5rem;
+            color: #e2e8f0;
+            text-align: center;
+        }
+        
+        .wait-time span {
+            font-size: 1.2rem;
+            color: #94a3b8;
+            display: block;
+            margin-top: 0.5rem;
+        }
+        
+        .time-display {
+            font-size: 3rem;
+            font-weight: 700;
+            color: #f8fafc;
+            margin-top: 0.5rem;
+            font-variant-numeric: tabular-nums;
+        }
+        
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 1.5rem;
+            padding: 0.75rem 1.5rem;
+            border-radius: 50px;
+            font-size: 1rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .cbw-card[data-color="green"] .status-indicator {
+            background: rgba(16, 185, 129, 0.2);
+            color: #10b981;
+        }
+        
+        .cbw-card[data-color="yellow"] .status-indicator {
+            background: rgba(245, 158, 11, 0.2);
+            color: #f59e0b;
+        }
+        
+        .cbw-card[data-color="red"] .status-indicator {
+            background: rgba(239, 68, 68, 0.2);
+            color: #ef4444;
+        }
+        
+        .footer {
+            margin-top: 4rem;
+            text-align: center;
+            color: #64748b;
+            font-size: 0.9rem;
+            padding: 1rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            width: 100%;
+            max-width: 800px;
+        }
+        
+        .connection-status {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .connection-status.connected {
+            background: rgba(16, 185, 129, 0.2);
+            color: #10b981;
+        }
+        
+        .connection-status.disconnected {
+            background: rgba(239, 68, 68, 0.2);
+            color: #ef4444;
+        }
+        
+        .connection-status::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+        
+        .connection-status.connected::before {
+            background: #10b981;
+            animation: pulse 2s infinite;
+        }
+        
+        .connection-status.disconnected::before {
+            background: #ef4444;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .last-update {
+            font-size: 0.9rem;
+            color: #94a3b8;
+            margin-top: 0.5rem;
+        }
+        
+        @media (max-width: 1100px) {
+            .dashboard {
+                flex-direction: column;
+                align-items: center;
+            }
+            
+            .cbw-card {
+                width: 400px;
+            }
+        }
+        
+         @media (max-width: 500px) {
+             .cbw-card {
+                 width: 100%;
+             }
+         }
+         
+
+    </style>
+</head>
+<body x-data="dashboard()" x-init="init()">
+     <div class="connection-status" :class="connected ? 'connected' : 'disconnected'">
+         <span x-text="connected ? 'Live Connected' : 'Disconnected'"></span>
+     </div>
+     
+
+    
+    <div class="header">
+        <h1>CBW Live Dashboard</h1>
+        <p>Real-time monitoring of loads at pocket 16 across three CBW lines</p>
+        <p class="last-update" x-text="lastUpdate ? 'Last update: ' + lastUpdate : 'Waiting for data...'"></p>
+    </div>
+    
+    <div class="dashboard">
+        <!-- CBW 1 -->
+        <div class="cbw-card" :data-color="getColor(cbw1.elapsed)">
+            <div class="cbw-label">CBW 1</div>
+            <div class="product-circle">
+                <div class="product-value" x-text="cbw1.product || '--'"></div>
+            </div>
+            <div class="wait-time">
+                Wait Time
+                <div class="time-display" x-text="formatTime(cbw1.elapsed)"></div>
+                <span>Seconds at pocket 16</span>
+            </div>
+            <div class="status-indicator" x-text="getStatus(cbw1.elapsed)"></div>
+        </div>
+        
+        <!-- CBW 2 -->
+        <div class="cbw-card" :data-color="getColor(cbw2.elapsed)">
+            <div class="cbw-label">CBW 2</div>
+            <div class="product-circle">
+                <div class="product-value" x-text="cbw2.product || '--'"></div>
+            </div>
+            <div class="wait-time">
+                Wait Time
+                <div class="time-display" x-text="formatTime(cbw2.elapsed)"></div>
+                <span>Seconds at pocket 16</span>
+            </div>
+            <div class="status-indicator" x-text="getStatus(cbw2.elapsed)"></div>
+        </div>
+        
+        <!-- CBW 3 -->
+        <div class="cbw-card" :data-color="getColor(cbw3.elapsed)">
+            <div class="cbw-label">CBW 3</div>
+            <div class="product-circle">
+                <div class="product-value" x-text="cbw3.product || '--'"></div>
+            </div>
+            <div class="wait-time">
+                Wait Time
+                <div class="time-display" x-text="formatTime(cbw3.elapsed)"></div>
+                <span>Seconds at pocket 16</span>
+            </div>
+            <div class="status-indicator" x-text="getStatus(cbw3.elapsed)"></div>
+        </div>
+    </div>
+    
+    <div class="footer">
+        <p>Live status updates via NATS. Colors: Green (&lt; 2min), Yellow (2-5min), Red (&gt; 5min)</p>
+        <p>Elapsed time increments every second while load is at pocket 16</p>
+    </div>
+    
+    <script>
+         function dashboard() {
+             return {
+                 connected: false,
+                 lastUpdate: null,
+                 ws: null,
+                  cbw1: { product: null, elapsed: 0 },
+                  cbw2: { product: null, elapsed: 0 },
+                  cbw3: { product: null, elapsed: 0 },
+                
+                init() {
+                    this.connectWebSocket();
+                },
+                
+                connectWebSocket() {
+                    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                    const wsUrl = `${protocol}//${window.location.host}/ws`;
+                    this.ws = new WebSocket(wsUrl);
+                    
+                    this.ws.onopen = () => {
+                        console.log('WebSocket connected');
+                        this.connected = true;
+                    };
+                    
+                     this.ws.onmessage = (event) => {
+                         try {
+                             const data = JSON.parse(event.data);
+                             console.log('WebSocket message received:', data);
+                             this.handleUpdate(data);
+                         } catch (e) {
+                             console.error('Failed to parse message:', e);
+                         }
+                     };
+                    
+                    this.ws.onclose = () => {
+                        console.log('WebSocket disconnected');
+                        this.connected = false;
+                        // Attempt reconnect after 3 seconds
+                        setTimeout(() => this.connectWebSocket(), 3000);
+                    };
+                    
+                    this.ws.onerror = (error) => {
+                        console.error('WebSocket error:', error);
+                        this.connected = false;
+                    };
+                },
+                
+                 handleUpdate(data) {
+                     // Update the appropriate CBW
+                     if (data.cbw === 1) {
+                         this.cbw1 = { product: data.product, elapsed: data.elapsed };
+                     } else if (data.cbw === 2) {
+                         this.cbw2 = { product: data.product, elapsed: data.elapsed };
+                     } else if (data.cbw === 3) {
+                         this.cbw3 = { product: data.product, elapsed: data.elapsed };
+                     }
+                     
+
+                     
+                     // Update timestamp
+                     const now = new Date();
+                     this.lastUpdate = now.toLocaleTimeString([], { 
+                         hour: '2-digit', 
+                         minute: '2-digit',
+                         second: '2-digit'
+                     });
+                 },
+                 
+                 
+                 getColor(elapsed) {
+                    if (elapsed === null || elapsed === undefined) return 'green';
+                    if (elapsed < 120) return 'green';
+                    if (elapsed < 300) return 'yellow';
+                    return 'red';
+                },
+                
+                getStatus(elapsed) {
+                    if (elapsed === null || elapsed === undefined) return 'No Data';
+                    if (elapsed < 120) return 'Normal';
+                    if (elapsed < 300) return 'Elevated';
+                    return 'Critical';
+                },
+                
+                formatTime(seconds) {
+                    if (seconds === null || seconds === undefined) return '--';
+                    // Format as MM:SS if over 60 seconds
+                    if (seconds >= 60) {
+                        const mins = Math.floor(seconds / 60);
+                        const secs = seconds % 60;
+                        return `${mins}:${secs.toString().padStart(2, '0')}`;
+                    }
+                    return `${seconds}s`;
+                }
+            };
+        }
+    </script>
+</body>
+</html>
