@@ -120,6 +120,35 @@ func liveStatusPublisher(nc *nats.Conn, incomingCh <-chan Load, cbw int) {
 	}
 }
 
+// executeWithRetry executes a database operation with exponential backoff retry
+func executeWithRetry(ctx context.Context, maxRetries int, operation func() error) error {
+	var lastErr error
+	for attempt := 1; attempt <= maxRetries; attempt++ {
+		lastErr = operation()
+		if lastErr == nil {
+			return nil
+		}
+
+		log.Printf("Database operation attempt %d failed: %v", attempt, lastErr)
+
+		if attempt < maxRetries {
+			backoff := time.Duration(attempt*attempt) * time.Second
+			if backoff > 30*time.Second {
+				backoff = 30 * time.Second
+			}
+			log.Printf("Retrying in %v...", backoff)
+
+			select {
+			case <-time.After(backoff):
+				continue
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
+	return fmt.Errorf("failed after %d retries: %v", maxRetries, lastErr)
+}
+
 func pocketStatusUpdater(
 	db *sql.DB,
 	incomingCh <-chan Load,
@@ -179,15 +208,22 @@ func pocketStatusUpdater(
 					Exited:  curr.Entered,
 					Delta:   int(curr.Entered.Sub(prev.Entered) / time.Second),
 				}
-				// Begin transaction
-				tx, err := db.BeginTx(context.Background(), nil)
-				if err != nil {
-					log.Println("db begin transaction error:", err)
-					return
-				}
-				defer tx.Rollback()
-				// Insert stay record
-				query := fmt.Sprintf(`
+				// Execute transaction with retry
+				ctx := context.Background()
+				err := executeWithRetry(ctx, 3, func() error {
+					tx, err := db.BeginTx(ctx, nil)
+					if err != nil {
+						return fmt.Errorf("begin transaction: %w", err)
+					}
+					// Ensure rollback on error
+					defer func() {
+						if err != nil {
+							tx.Rollback()
+						}
+					}()
+
+					// Insert stay record
+					query := fmt.Sprintf(`
 		    INSERT INTO %s (
 		      id,
 		      entered,
@@ -196,24 +232,34 @@ func pocketStatusUpdater(
 		      product
 		    ) VALUES ($1, $2, $3, $4, $5)
 		      `, tableName)
-				_, err = tx.ExecContext(
-					context.Background(),
-					query,
-					stayRecord.UUID,
-					stayRecord.Entered.Unix(),
-					stayRecord.Exited.Unix(),
-					stayRecord.Delta,
-					stayRecord.Product,
-				)
+					_, err = tx.ExecContext(
+						ctx,
+						query,
+						stayRecord.UUID,
+						stayRecord.Entered.Unix(),
+						stayRecord.Exited.Unix(),
+						stayRecord.Delta,
+						stayRecord.Product,
+					)
+					if err != nil {
+						return fmt.Errorf("insert record: %w", err)
+					}
+
+					// Commit transaction
+					if err := tx.Commit(); err != nil {
+						return fmt.Errorf("commit: %w", err)
+					}
+
+					return nil
+				})
+
 				if err != nil {
-					log.Println("db insert error:", err)
-					return
+					log.Printf("Failed to write to database %s after retries: %v", tableName, err)
+					// Don't return - keep goroutine alive for future messages
+					// The load progression will be stalled, but system remains operational
+					continue
 				}
-				// Commit transaction
-				if err := tx.Commit(); err != nil {
-					log.Println("db commit error:", err)
-					return
-				}
+
 				// Only after successful commit, emit load to next pocket
 				log.Println(tableName, " emitting: ", nextLoad)
 				outgoingCh <- nextLoad
@@ -349,13 +395,41 @@ func main() {
 	fmt.Println("Connected to Postgres with connection pool")
 
 	// --- Connect to NATS ---
-	nc, err := nats.Connect("nats://nats:4222")
-	if err != nil {
-		log.Fatal("nats connect:", err)
+	var nc *nats.Conn
+	var natsErr error
+	var natsOutageStart *time.Time
+
+	maxRetries := 5
+	for attempt := 1; attempt <= maxRetries; attempt++ {
+		nc, natsErr = nats.Connect("nats://nats:4222",
+			nats.MaxReconnects(-1),
+			nats.ReconnectWait(2*time.Second),
+			nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
+				if natsOutageStart == nil {
+					now := time.Now()
+					natsOutageStart = &now
+					log.Printf("NATS disconnected: %v", err)
+				}
+			}),
+			nats.ReconnectHandler(func(_ *nats.Conn) {
+				if natsOutageStart != nil {
+					log.Printf("NATS reconnected after %v outage", time.Since(*natsOutageStart))
+					natsOutageStart = nil
+				}
+			}))
+		if natsErr == nil {
+			fmt.Println("Connected to NATS with automatic reconnection")
+			break
+		}
+		log.Printf("NATS connection attempt %d failed: %v", attempt, natsErr)
+		if attempt < maxRetries {
+			time.Sleep(time.Duration(attempt) * time.Second)
+		}
+	}
+	if natsErr != nil {
+		log.Fatal("Failed to connect to NATS after retries:", natsErr)
 	}
 	defer nc.Close()
-
-	fmt.Println("Connected to NATS, waiting for messages...")
 
 	// --- Subscribe ---
 	_, err = nc.Subscribe("eventstream.>", func(m *nats.Msg) {
